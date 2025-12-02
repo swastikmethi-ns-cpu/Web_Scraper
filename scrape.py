@@ -11,8 +11,15 @@ import os
 from webdriver_manager.chrome import ChromeDriverManager
 from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
+import dotenv
+dotenv.load_dotenv()
+import requests
+from langchain_community.utilities import GoogleSerperAPIWrapper
+from typing import List
 
 
+
+SERPER_API_KEY = os.getenv("SERPER_API_KEY")
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 def _common_headless_options(options: webdriver.ChromeOptions):
     # Modern headless flag; falls back to legacy if needed.
@@ -28,12 +35,10 @@ def _common_headless_options(options: webdriver.ChromeOptions):
 def scrape_website(url, headless: bool = True, wait_selector: str = "div.s-main-slot"):
     print("Launching chrome browser...")
 
-    chrome_driver_path = os.path.join(BASE_DIR, "chromedriver.exe")
-
     options = webdriver.ChromeOptions()
     if headless:
         options = _common_headless_options(options)
-    driver = webdriver.Chrome(service=Service(chrome_driver_path), options=options)
+    driver = webdriver.Chrome(options=options)
     # service = Service(ChromeDriverManager().install())
 
     # driver = webdriver.Chrome(service=service, options=options)
@@ -49,16 +54,57 @@ def scrape_website(url, headless: bool = True, wait_selector: str = "div.s-main-
         driver.quit()
 
 # def scrape_website_playwright(url: str) -> str:
-    with sync_playwright() as p:
-        # Launch Chromium (bundled with Playwright)
-        browser = p.chromium.launch(headless=True)
-        page = browser.new_page()
-        page.goto(url, timeout=60000)  # wait up to 60s
-        page.wait_for_load_state("networkidle")  # wait until network is idle
-        html = page.content()
-        browser.close()
+    # with sync_playwright() as p:
+    #     # Launch Chromium (bundled with Playwright)
+    #     browser = p.chromium.launch(headless=True)
+    #     page = browser.new_page()
+    #     page.goto(url, timeout=60000)  # wait up to 60s
+    #     page.wait_for_load_state("networkidle")  # wait until network is idle
+    #     html = page.content()
+    #     browser.close()
+    #     return html
+
+def scrape_with_serper(url: str) -> str:
+    print(f"Scraping with Serper: {url}")
+    endpoint = "https://scrape.serper.dev"
+    headers = {
+        "X-API-KEY": SERPER_API_KEY,
+        "Content-Type": "application/json"
+    }
+    payload = {
+        "url": url
+    }
+    try:
+        print(f"Scraping with Serper: {url}")
+        resp = requests.post(endpoint, json=payload, headers=headers, timeout=60)
+        resp.raise_for_status()
+        data = resp.json()
+
+        html = data.get("html")
+        if not html:
+            print("⚠️ Serper returned no HTML, falling back to Selenium...")
+            return scrape_website(url)
+
         return html
 
+    except Exception as e:
+        print(f"❌ Serper scrape failed: {e}")
+        print("Falling back to Selenium...")
+        return scrape_website(url)
+
+def serper_search_urls(query: str, num_results: int = 5) -> List[str]:
+    """
+    Use Serper (via LangChain's GoogleSerperAPIWrapper) to perform a web search
+    and return a list of result URLs.
+    """
+    search = GoogleSerperAPIWrapper()  # uses SERPER_API_KEY from env
+    results = search.results(query)    # structured JSON-like dict
+
+    organic = results.get("organic", [])
+    urls = [item["link"] for item in organic[:num_results] if "link" in item]
+
+    print(f"Serper search for '{query}' returned {len(urls)} URLs")
+    return urls
 
 def extract_body_content(result):
     print("Extracting content...")
@@ -124,3 +170,29 @@ def crawl_website(base_url, headless=True, max_pages=20, delay=1.5):
             continue
 
     yield "done", f"Crawled {len(visited)} pages successfully.", "\n".join(all_content)
+
+def crawl_serper_search(query: str, headless: bool = True, max_results: int = 10, delay: float = 1.5):
+    """
+    Use Serper to search the web, then scrape each result with scrape_website.
+    Yields the same (page_no, url, cleaned_text) pattern as crawl_website.
+    """
+    urls = serper_search_urls(query, num_results=max_results)
+    all_content = []
+
+    print(f"Starting Serper search crawl for '{query}' (max {len(urls)} results)...")
+
+    for idx, url in enumerate(urls, start=1):
+        print(f"[{idx}/{len(urls)}] Scraping search result: {url}")
+        try:
+            html = scrape_website(url, headless=headless)
+            body = extract_body_content(html)
+            cleaned = clean_body_content(body)
+            all_content.append(f"--- PAGE: {url} ---\n{cleaned}\n\n")
+
+            yield idx, url, cleaned
+            time.sleep(delay)
+        except Exception as e:
+            print(f"⚠️ Error scraping {url}: {e}")
+            continue
+
+    yield "done", f"Scraped {len(all_content)} Serper result pages successfully.", "\n".join(all_content)

@@ -1,5 +1,5 @@
 import streamlit as st
-from scrape import split_cleaned_content, crawl_website
+from scrape import split_cleaned_content, crawl_website, crawl_serper_search
 from parse import embed_text, parse_with_ollama, ask_about_site
 from animate import type_writer
 import sys
@@ -18,8 +18,8 @@ st.set_page_config(page_title="AI Web Scraper", page_icon="🤖", layout="wide")
 # Sidebar
 with st.sidebar:
     st.title("⚙️ Controls")
-    url = st.text_input("🌐 Enter Website URL", placeholder="https://example.com")
-    st.caption("Provide a full valid URL including `https://`.")
+    url = st.text_input("🌐 Enter Website URL or Search Query", placeholder="https://example.com or 'best scraper'")
+    st.caption("Enter a full URL (with https://) to crawl a site, or a search query to use Serper.")
 
     st.divider()
     st.markdown("### ℹ️ About")
@@ -43,7 +43,7 @@ st.title("🤖 AI-Powered Web Scraper")
 st.markdown("Extract and query website content using **AI**.")
 
 # Scraping Section
-st.subheader("🔍 Step 1: Scrape Website")
+st.subheader("🔍 Step 1: Scrape Website and Web Search")
 max_pages = st.slider("📄 Max Pages to Crawl", min_value=2, max_value=100, value=20)
 
 embedding_model = OllamaEmbeddings(model=config.embedding_model)
@@ -55,7 +55,14 @@ if st.button("🚀 Scrape Website", use_container_width=True):
         progress.info(f"🌐 Starting crawl for: {url}")
         all_text = ""
 
-        for page_no, current_url, cleaned_text in crawl_website(url, headless=True, max_pages=max_pages):
+        if url.startswith("http://") or url.startswith("https://"):
+            progress.info(f"🌐 Starting crawl for website: {url}")
+            crawl_iter = crawl_website(url, headless=True, max_pages=max_pages)
+        else:
+            progress.info(f"🔎 Starting Serper web search for: {url}")
+            crawl_iter = crawl_serper_search(url, headless=True, max_results=max_pages)
+
+        for page_no, current_url, cleaned_text in crawl_iter:
             if page_no == "done":
                 progress.success(current_url)
                 all_text = cleaned_text
