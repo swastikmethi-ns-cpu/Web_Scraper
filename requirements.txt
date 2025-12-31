@@ -1,7 +1,8 @@
 streamlit 
 langchain 
-langchain_ollama
+langchain-openai
 langchain_community
+openai
 selenium
 beautifulsoup4
 lxml 
@@ -11,3 +12,10 @@ webdriver-manager
 undetected-chromedriver
 playwright
 faiss-cpu
+fastapi
+uvicorn[standard]
+sqlalchemy
+psycopg2-binary
+python-jose[cryptography]
+passlib[argon2]
+python-multipart

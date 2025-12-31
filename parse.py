@@ -40,7 +40,7 @@ def context_search(vector_store, query, k=3):
     docs = vector_store.similarity_search(query, k=k)
     return [doc.page_content for doc in docs]
 
-def parse_with_ollama(model, created_chunks, description):
+def parse_with_llm(model, created_chunks, description):
     prompt = ChatPromptTemplate.from_template(template)
     chain = prompt | model
 
@@ -51,7 +51,9 @@ def parse_with_ollama(model, created_chunks, description):
             "dom_content": chunk,
             "parse_description": description
         })
-        results.append(response)
+        # ChatOpenAI returns AIMessage, extract content
+        content = response.content if hasattr(response, 'content') else str(response)
+        results.append(content)
 
     return "\n".join([r for r in results if r.strip()])
 
@@ -68,4 +70,5 @@ def ask_about_site(model, vector_store, question: str) -> str:
         "dom_content": context,
         "question": question
     })
-    return response
+    # ChatOpenAI returns AIMessage, extract content
+    return response.content if hasattr(response, 'content') else str(response)

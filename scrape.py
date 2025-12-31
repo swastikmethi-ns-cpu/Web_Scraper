@@ -38,10 +38,21 @@ def scrape_website(url, headless: bool = True, wait_selector: str = "div.s-main-
     options = webdriver.ChromeOptions()
     if headless:
         options = _common_headless_options(options)
-    driver = webdriver.Chrome(options=options)
-    # service = Service(ChromeDriverManager().install())
-
-    # driver = webdriver.Chrome(service=service, options=options)
+    
+    # Check if running in Docker (chromium-driver installed)
+    chromedriver_path = os.getenv("CHROMEDRIVER_PATH")
+    if chromedriver_path and os.path.exists(chromedriver_path):
+        service = Service(chromedriver_path)
+        driver = webdriver.Chrome(service=service, options=options)
+    else:
+        # Fallback to webdriver-manager for local development
+        try:
+            service = Service(ChromeDriverManager().install())
+            driver = webdriver.Chrome(service=service, options=options)
+        except Exception as e:
+            print(f"⚠️ ChromeDriver setup failed: {e}")
+            # Last resort: try without service
+            driver = webdriver.Chrome(options=options)
 
     try:
         print(f"Scraping {url}")
